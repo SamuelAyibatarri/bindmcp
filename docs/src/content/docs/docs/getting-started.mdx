@@ -1,0 +1,124 @@
+---
+title: Getting Started
+description: Install BindMCP, register Zod 4 tools, and mount the gateway on Hono, Express, or Web Standard Fetch.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components'
+
+BindMCP exposes Zod 4 tool schemas as standard Model Context Protocol (`/mcp`), MIT NANDA (`/.well-known/agent-facts`), and browser WebMCP tools using pure Web Standard APIs.
+
+## Installation
+
+```bash
+npm install bindmcp zod
+```
+
+## 1. Create a Gateway and Register Tools
+
+Register tools backed by either a direct `execute` callback or a declarative `route` proxy targeting an existing HTTP endpoint:
+
+```ts
+import { BindMCP } from 'bindmcp'
+import { z } from 'zod'
+
+export const gateway = new BindMCP({
+  name: 'storefront-agent',
+  version: '1.0.0',
+  description: 'Agentic storefront tool gateway',
+})
+
+// Option A: Direct async function tool
+gateway.tool({
+  name: 'calculate_total',
+  description: 'Calculates order total with tax',
+  input: z.object({
+    subtotal: z.number().positive(),
+    taxRate: z.number().min(0).max(1),
+  }),
+  execute: async ({ subtotal, taxRate }, ctx) => {
+    return {
+      total: Number((subtotal * (1 + taxRate)).toFixed(2)),
+      verifiedCaller: ctx.verifiedAgentKey ?? null,
+    }
+  },
+})
+
+// Option B: Declarative route proxy
+gateway.tool({
+  name: 'get_user_orders',
+  description: 'Fetches orders for a specific user',
+  input: z.object({
+    userId: z.string(),
+    status: z.enum(['pending', 'completed']).optional(),
+  }),
+  route: {
+    method: 'GET',
+    path: '/api/users/:id/orders',
+    paramMap: { id: 'userId' },
+  },
+})
+```
+
+## 2. Mount on Your Framework
+
+<Tabs>
+  <TabItem label="Hono">
+```ts
+import { Hono } from 'hono'
+import { createHonoAdapter } from 'bindmcp/hono'
+import { gateway } from './mcp'
+
+const app = new Hono()
+
+// Passing `app` lets route-proxied tools invoke Hono handlers in-memory
+app.use('*', createHonoAdapter(gateway, { app }))
+
+export default app
+```
+  </TabItem>
+  <TabItem label="Express">
+```ts
+import express from 'express'
+import { createExpressAdapter } from 'bindmcp/express'
+import { gateway } from './mcp'
+
+const app = express()
+app.use(express.json())
+app.use(createExpressAdapter(gateway))
+
+app.listen(3000)
+```
+  </TabItem>
+  <TabItem label="Web Standard Fetch">
+```ts
+import { createFetchAdapter } from 'bindmcp/fetch'
+import { gateway } from './mcp'
+
+export default {
+  fetch: createFetchAdapter(gateway),
+}
+```
+  </TabItem>
+</Tabs>
+
+## 3. Verify Discovery and Execution
+
+Once mounted, your service immediately exposes:
+
+```bash
+# MIT NANDA AgentFacts discovery document
+curl http://localhost:3000/.well-known/agent-facts
+
+# MCP manifest with Zod 4 JSON Schemas
+curl http://localhost:3000/.well-known/mcp
+
+# JSON-RPC 2.0 tool execution
+curl -X POST http://localhost:3000/mcp \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": { "name": "calculate_total", "arguments": { "subtotal": 100, "taxRate": 0.08 } }
+  }'
+```

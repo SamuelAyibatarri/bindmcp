@@ -1,0 +1,34 @@
+---
+title: API Reference & Deploy
+description: Complete export map across all BindMCP entry points and Cloudflare Pages deployment steps.
+---
+
+## Package Entry Points
+
+| Subpath | Exports |
+| :--- | :--- |
+| `bindmcp` | `BindMCP`, `ToolRegistry`, `validateInput`, `formatJsonRpcSuccess`, `formatJsonRpcError`, `formatToolResult`, `generateMcpKeyPair`, `signMcpPayload`, `verifyMcpRequest`, `discoverAgent`, `callRemoteTool`, `McpError`, `McpErrorCode`, plus TypeScript interfaces (`BindMcpOptions`, `AgentFacts`, `McpManifest`, `ToolCallTelemetryEvent`, `DiscoveryTelemetryEvent`, `DiscoveredAgent`, etc.). |
+| `bindmcp/hono` | `createHonoAdapter`, `HonoAdapterOptions` |
+| `bindmcp/express` | `createExpressAdapter` |
+| `bindmcp/fetch` | `createFetchAdapter`, `FetchAdapterOptions` |
+| `bindmcp/browser` | `createBrowserAdapter`, `bridgeRemoteToWebMcp`, `detectBrowserFamily`, `detectAgentEnvironment`, `createExtensionBridgeClient`, `ExtensionBridgeError`, `BINDMCP_EXTENSION_PROTOCOL`, plus browser and extension bridge types. |
+
+## Exposed HTTP Endpoints
+
+| Endpoint | Method | Behavior |
+| :--- | :--- | :--- |
+| `/.well-known/agent-facts` | `GET` | Signed MIT NANDA `AgentFacts` document (`https://agentfacts.org/schema/v1`) with `Cache-Control` from `ttl`. |
+| `/.well-known/mcp` | `GET` | Signed MCP server metadata and Zod 4 tool JSON Schemas. |
+| `/mcp` (or `basePath`) | `POST` | JSON-RPC 2.0 `initialize`, `tools/list`, `tools/call`, and `202 Accepted` notifications. |
+| Any matched route | `OPTIONS` | CORS preflight (`204 No Content`). |
+
+## Deploying These Docs on Cloudflare Pages
+
+This documentation site lives in `docs/` as a standalone Astro + Starlight project that builds pure static assets into `docs/dist/`:
+
+1. Connect the `SamuelAyibatarri/bindmcp` repository in Cloudflare Pages.
+2. Configure the build settings:
+   - **Root directory:** `docs`
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
+3. Deploy — Cloudflare builds the custom landing page at `/` and all Starlight documentation pages under `/docs/*`.

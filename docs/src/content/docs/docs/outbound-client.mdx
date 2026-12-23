@@ -1,0 +1,50 @@
+---
+title: Outbound Remote Client
+description: Discover remote agentic websites and invoke tools across origins with Ed25519 signatures.
+---
+
+BindMCP includes an outbound cross-agent client (`discoverAgent` and `callRemoteTool`) so your application or agent can verify and call external agentic websites.
+
+## Discovering a Remote Agent (`discoverAgent`)
+
+`discoverAgent(baseUrl, options?)` tries `GET /.well-known/agent-facts` first and automatically falls back to `GET /.well-known/mcp`.
+
+- When `X-MCP-Signature` is present on the response, `discoverAgent` verifies it against `X-MCP-Public-Key` (or `public_key` / `publicKey` inside the document) and sets `verified: true`.
+- For third-party NANDA endpoints that only expose `endpoints.static` and `skills` (without `endpoints.mcp` or `tools`), `discoverAgent` normalizes `endpointUrl` and `tools` automatically.
+
+```ts
+import { discoverAgent } from 'bindmcp'
+
+const agent = await discoverAgent('https://supplier.example.com', {
+  requireSignature: true,
+  trustedPublicKeys: ['<base64-spki-public-key>'],
+})
+
+console.log(agent.source)      // 'agent-facts' | 'mcp'
+console.log(agent.verified)    // true
+console.log(agent.endpointUrl) // 'https://supplier.example.com/mcp'
+console.log(agent.tools)       // McpToolDescriptor[]
+```
+
+## Calling a Remote Tool (`callRemoteTool`)
+
+`callRemoteTool(endpointUrl, toolName, args?, signingKey?, options?)` dispatches a JSON-RPC 2.0 `tools/call` request and optionally signs the payload with your agent's Ed25519 keypair:
+
+```ts
+import { callRemoteTool, generateMcpKeyPair } from 'bindmcp'
+
+const clientKeys = await generateMcpKeyPair()
+
+const response = await callRemoteTool(
+  agent.endpointUrl,
+  'check_hide_stock',
+  { leather: 'espresso-calf', sqFt: 12 },
+  clientKeys,
+)
+
+if (response.error) {
+  console.error(response.error.code, response.error.message)
+} else {
+  console.log(response.result?.content[0]?.text)
+}
+```

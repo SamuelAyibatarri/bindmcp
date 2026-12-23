@@ -1,0 +1,35 @@
+@import url('https://api.fontshare.com/v2/css?f[]=erode@400,401,500,600&display=swap');
+
+:root {
+  --sl-font: 'Erode', Georgia, 'Times New Roman', serif;
+  --sl-color-accent-low: #1f331a;
+  --sl-color-accent: #456f3a;
+  --sl-color-accent-high: #9cc48f;
+  --sl-color-white: #f2efe8;
+  --sl-color-gray-1: #e5e1d8;
+  --sl-color-gray-2: #c9c2b6;
+  --sl-color-gray-3: #9b9084;
+  --sl-color-gray-4: #6b5b51;
+  --sl-color-gray-5: #3a2b23;
+  --sl-color-gray-6: #241914;
+  --sl-color-black: #18100c;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dce7d8;
+  --sl-color-accent: #456f3a;
+  --sl-color-accent-high: #26411f;
+  --sl-color-white: #2a1d17;
+  --sl-color-gray-1: #3b2a22;
+  --sl-color-gray-2: #54433a;
+  --sl-color-gray-3: #6b5b51;
+  --sl-color-gray-4: #998c80;
+  --sl-color-gray-5: #cfc9bc;
+  --sl-color-gray-6: #dad5ca;
+  --sl-color-black: #e5e1d8;
+}
+
+.site-title {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}

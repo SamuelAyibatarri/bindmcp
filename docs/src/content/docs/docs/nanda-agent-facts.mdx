@@ -1,0 +1,61 @@
+---
+title: MIT NANDA AgentFacts
+description: Serve a signed MIT NANDA AgentFacts passport at /.well-known/agent-facts.
+---
+
+BindMCP implements the MIT NANDA **AgentFacts** discovery specification (`https://agentfacts.org/schema/v1`) at `GET /.well-known/agent-facts` alongside `GET /.well-known/mcp`.
+
+## Configuring NANDA Metadata
+
+Provide optional identity, provider, routing, telemetry, and certification metadata in `BindMcpOptions`:
+
+```ts
+import { BindMCP, generateMcpKeyPair } from 'bindmcp'
+
+const signingKey = await generateMcpKeyPair()
+
+const gateway = new BindMCP({
+  name: 'compute-broker',
+  version: '2.1.0',
+  agentId: 'did:web:compute.example.com',
+  agentName: 'urn:agent:acme:compute-broker',
+  label: 'Acme Compute Broker',
+  description: 'Verifiable GPU quote and reservation gateway',
+  documentationUrl: 'https://compute.example.com/docs',
+  jurisdiction: 'US',
+  provider: {
+    name: 'Acme Labs',
+    url: 'https://acme.example.com',
+    did: 'did:web:acme.example.com',
+  },
+  adaptiveResolver: {
+    url: 'https://resolver.example.com/route',
+    policies: ['geo-proximity'],
+  },
+  telemetry: {
+    sampling_rate: 1.0,
+    metrics: ['duration_ms', 'success_rate'],
+    retention: '30d',
+  },
+  certification: {
+    level: 'self-attested',
+    issuer: 'Acme Labs',
+  },
+  ttl: 1200, // seconds; sets Cache-Control: public, max-age=1200
+  signingKey,
+})
+```
+
+## Defaults Derived Automatically
+
+If optional fields are omitted, `gateway.getAgentFacts(origin)` derives compliant defaults:
+
+- **`id`:** Uses `did:web:<host>` from the incoming request URL (port colons URL-encoded as `%3A`) or `urn:bindmcp:<name>` if no origin is known.
+- **`agent_name`:** Derives `urn:agent:<provider-slug>:<name-slug>`.
+- **`label` & `description`:** Defaults to `name` and a descriptive summary string.
+- **`skills`:** Automatically projects every registered Zod 4 tool into NANDA `AgentSkill` entries (`id`, `description`, `inputModes`, `outputModes`, and `inputSchema`).
+- **`telemetry.enabled`:** Automatically flips to `true` when `onToolCall` or `onDiscovery` hooks are attached (unless explicitly overridden via `telemetry.enabled`).
+
+## Signing
+
+When `signingKey` is configured, `GET /.well-known/agent-facts` attaches `X-MCP-Signature`, `X-MCP-Timestamp`, and `X-MCP-Public-Key` headers over the exact JSON response body, plus `public_key` inside the document itself.

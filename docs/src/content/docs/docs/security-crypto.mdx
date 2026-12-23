@@ -1,0 +1,58 @@
+---
+title: Ed25519 Security & Crypto
+description: Sign manifests and verify incoming JSON-RPC agent requests using Web Crypto Ed25519.
+---
+
+BindMCP includes zero-dependency Web Crypto (`globalThis.crypto.subtle`) Ed25519 helpers that run identically in Node.js 22+, Cloudflare Workers, Deno, Bun, and browsers.
+
+## Generating Keys & Signing Payloads
+
+```ts
+import { generateMcpKeyPair, signMcpPayload, verifyMcpRequest } from 'bindmcp'
+
+const keys = await generateMcpKeyPair()
+const rawBody = JSON.stringify({
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'tools/call',
+  params: { name: 'ping', arguments: {} },
+})
+
+const headers = await signMcpPayload(rawBody, keys.privateKey, keys.publicKey)
+// {
+//   'X-MCP-Signature': '...',
+//   'X-MCP-Timestamp': '1795870000000',
+//   'X-MCP-Public-Key': '...'
+// }
+```
+
+The signed message format is `` `${timestamp}.${rawBody}` ``, preventing both payload tampering and stale replay attacks.
+
+## Enforcing Signatures on Incoming Requests
+
+Configure `security` on `BindMCP` to reject unsigned, expired, tampered, or untrusted callers with HTTP `401` and JSON-RPC error code `-32001`:
+
+```ts
+const gateway = new BindMCP({
+  name: 'trusted-gateway',
+  version: '1.0.0',
+  signingKey: serverKeys,
+  security: {
+    requireSignature: true,
+    trustedPublicKeys: [trustedPartnerKeys.publicKey],
+    maxClockDriftMs: 300_000, // 5 minutes (default)
+  },
+})
+
+gateway.tool({
+  name: 'partner_action',
+  description: 'Runs only for verified trusted agents',
+  input: z.object({ action: z.string() }),
+  execute: ({ action }, ctx) => {
+    // Populated automatically when signature verification succeeds
+    return { action, callerPublicKey: ctx.verifiedAgentKey }
+  },
+})
+```
+
+When `requireSignature` is `false` (or omitted inside `security`), unsigned calls are still allowed, while signed calls are verified and expose `ctx.verifiedAgentKey` to your tool handlers and `onToolCall` telemetry.

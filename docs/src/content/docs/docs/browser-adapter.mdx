@@ -1,0 +1,115 @@
+---
+title: Browser Adapter & WebMCP
+description: Expose in-page tools, mirror backend tools into Chrome WebMCP, detect browser capabilities, and connect to key-vault extensions.
+---
+
+import { Aside } from '@astrojs/starlight/components'
+
+`bindmcp/browser` works across Chrome, Firefox, Safari, and Edge with zero Node polyfills.
+
+## Tiered Browser Adapter (`createBrowserAdapter`)
+
+Register UI-only tools (or static client-side tools) across three tiers simultaneously:
+
+- **Tier 1 (Chrome WebMCP):** Registers every tool into `navigator.modelContext.registerTool()` when supported.
+- **Tier 2 (`window.postMessage`):** Listens for JSON-RPC 2.0 messages across all browsers (Chrome, Firefox, Safari, mobile WebViews).
+- **Tier 3 (Direct In-Page Client):** Exposes `listTools()` and `callTool()` directly in memory.
+
+```ts
+import { BindMCP } from 'bindmcp'
+import { createBrowserAdapter } from 'bindmcp/browser'
+import { z } from 'zod'
+
+const pageGateway = new BindMCP({ name: 'ui-tools', version: '1.0.0' })
+
+pageGateway.tool({
+  name: 'preview_leather_swatch',
+  description: 'Updates the live product preview on the page',
+  input: z.object({ finish: z.enum(['espresso', 'cognac', 'obsidian']) }),
+  execute: ({ finish }) => {
+    document.documentElement.dataset.leather = finish
+    return { activeFinish: finish }
+  },
+})
+
+const client = createBrowserAdapter(pageGateway, {
+  allowedOrigins: [window.location.origin],
+  exposeGlobal: '__bindmcp',
+})
+
+// Inspect activated transports
+console.log(client.capabilities) // { nativeWebMcp: boolean, postMessageBridge: boolean }
+```
+
+## Mirror Backend Tools into Chrome WebMCP (`bridgeRemoteToWebMcp`)
+
+If your tools live on a Hono/Express backend, you do **not** need to re-declare their schemas on the frontend. `bridgeRemoteToWebMcp()` discovers `/.well-known/agent-facts` or `/.well-known/mcp` and registers forwarding wrappers into Chrome's `navigator.modelContext`:
+
+```ts
+import { bridgeRemoteToWebMcp } from 'bindmcp/browser'
+
+const bridge = await bridgeRemoteToWebMcp(window.location.origin)
+console.log(bridge.registeredInWebMcp, bridge.registeredTools)
+
+// Later on unmount:
+bridge.dispose()
+```
+
+## Detecting Browser Capabilities (`detectAgentEnvironment`)
+
+Inspect the visitor's browser (`chrome`, `firefox`, `safari`, `edge`, `unknown`) and rank safe connection options so users never paste raw master API keys into webpages:
+
+```ts
+import { detectAgentEnvironment } from 'bindmcp/browser'
+
+const env = detectAgentEnvironment({
+  siteOrigin: window.location.origin,
+  extensionInstallUrl: 'https://addons.mozilla.org/example-vault',
+})
+
+// env.capabilities:
+// { nativeWebMcp, browserLanguageModel, safeExtensionBridge, postMessageBridge }
+// env.recommended: ranked options for:
+// 'safe-extension' | 'native-webmcp' | 'browser-language-model' | 'external-mcp' | 'mozilla-otari'
+```
+
+## Extension Wire Client
+
+Use `createExtensionBridgeClient` to communicate with a companion Safe Key Vault extension over `bindmcp-extension-v1` (`window.postMessage`):
+
+```ts
+import {
+  createExtensionBridgeClient,
+  ExtensionBridgeError,
+} from 'bindmcp/browser'
+
+const bridge = createExtensionBridgeClient()
+
+try {
+  const ping = await bridge.ping()
+  if (ping.available) {
+    const grant = await bridge.requestSession({
+      requestedTtlMs: 15 * 60_000,
+      requestedMaxRequests: 20,
+      purpose: 'Compare quotes on this page',
+    })
+
+    const reply = await bridge.prompt({
+      sessionId: grant.sessionId,
+      prompt: 'Find the best option under $300',
+    })
+    console.log(reply.text)
+  }
+} catch (err) {
+  if (err instanceof ExtensionBridgeError) {
+    // Handle USER_REJECTED, SESSION_EXPIRED, QUOTA_EXCEEDED, RATE_LIMITED, etc.
+    console.error(err.code, err.message, err.retryAfterMs)
+  }
+} finally {
+  bridge.dispose()
+}
+```
+
+<Aside type="caution" title="Trust boundary: enforcement belongs in the extension">
+  `createExtensionBridgeClient()` runs in untrusted webpage JavaScript and enforces **nothing**. The companion extension's isolated background service worker must independently verify `sender.origin`, prompt the user for consent, and enforce session expiry, request quotas, cooldowns, and concurrency locks.
+</Aside>

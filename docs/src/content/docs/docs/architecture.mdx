@@ -1,0 +1,33 @@
+---
+title: Architecture
+description: How BindMCP bridges server MCP, MIT NANDA discovery, Chrome WebMCP, and browser extensions.
+---
+
+import { Aside } from '@astrojs/starlight/components'
+
+BindMCP separates **backend capability execution** from **frontend tab interaction** so you never duplicate tool schemas across client and server.
+
+## Where Tools Should Live
+
+| What the tool touches | Where BindMCP runs | Why |
+| :--- | :--- | :--- |
+| Database, pricing, inventory, auth, backend APIs | **Server** (`bindmcp/hono`, `bindmcp/express`, `bindmcp/fetch`) | External agents (`opencode`, `agy`, `@mozilla/firefox-mcp`, peer sites) call `POST /mcp` over HTTPS with no browser open. |
+| Live DOM, React/UI state, confirmation modals | **Browser** (`bindmcp/browser` via `createBrowserAdapter`) | A backend server cannot update live client UI state inside a user's open tab. |
+| Mirroring backend tools into Chrome WebMCP | **Browser** (`bridgeRemoteToWebMcp`) | Fetches `/.well-known/mcp` or `/.well-known/agent-facts` and registers thin wrappers into `navigator.modelContext` automatically. |
+
+## Protocol Layers
+
+1. **Discovery (`/.well-known/agent-facts` & `/.well-known/mcp`)**  
+   Agents discover available capabilities, input JSON Schemas, authentication requirements, and Ed25519 public keys over standard CORS-enabled HTTPS `GET` requests.
+2. **Execution (`POST /mcp`)**  
+   JSON-RPC 2.0 (`initialize`, `tools/list`, `tools/call`, and `202 Accepted` notifications) validates arguments with Zod 4 before invoking either an `execute` handler or an internal route proxy.
+3. **Browser Transports (`bindmcp/browser`)**  
+   - **Tier 1:** Chrome native `navigator.modelContext` (WebMCP).
+   - **Tier 2:** Universal `window.postMessage` JSON-RPC bridge for Safari, Firefox, iframes, and extensions.
+   - **Tier 3:** Direct in-page `BrowserMcpClient` (`listTools()` / `callTool()`).
+
+## Security & Key Isolation Boundary
+
+<Aside type="caution" title="Never trust webpage JavaScript with raw LLM keys">
+  Any API key entered into a webpage can be read by JavaScript on that origin. BindMCP keeps tool definitions on the website while delegating LLM inference to trusted environments: Chrome WebMCP, external MCP runtimes (`opencode`, `agy`, `@mozilla/firefox-mcp`), budget-capped gateways (Mozilla Otari), or an isolated browser extension implementing `bindmcp-extension-v1`.
+</Aside>

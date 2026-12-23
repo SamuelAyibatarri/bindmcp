@@ -1,0 +1,55 @@
+---
+title: Telemetry Hooks
+description: Zero-dependency lifecycle hooks for monitoring discovery requests, tool latency, errors, and verified caller keys.
+---
+
+BindMCP includes lightweight lifecycle callbacks (`onDiscovery` and `onToolCall`) with zero external dependencies, making it easy to stream live negotiation logs, record audit entries in Cloudflare D1, or forward metrics to your own observability pipeline.
+
+## Configuring Hooks
+
+```ts
+import { BindMCP } from 'bindmcp'
+
+const gateway = new BindMCP({
+  name: 'observable-gateway',
+  version: '1.0.0',
+  onDiscovery: ({ path, origin }) => {
+    console.log(`[discovery] ${path} from ${origin ?? 'direct'}`)
+  },
+  onToolCall: ({ toolName, durationMs, success, verifiedAgentKey, error }) => {
+    console.log(
+      JSON.stringify({
+        toolName,
+        durationMs: Math.round(durationMs * 100) / 100,
+        success,
+        verifiedAgentKey,
+        error,
+      }),
+    )
+  },
+})
+```
+
+## Event Payloads
+
+### `DiscoveryTelemetryEvent` (`onDiscovery`)
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `path` | `string` | Matched discovery path (`/.well-known/agent-facts` or `/.well-known/mcp`). |
+| `origin` | `string \| undefined` | Incoming HTTP `Origin` header when present. |
+
+### `ToolCallTelemetryEvent` (`onToolCall`)
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `toolName` | `string` | Requested tool name (or `'<unknown>'` if missing). |
+| `durationMs` | `number` | Execution duration measured via `performance.now()`. |
+| `success` | `boolean` | `true` when execution succeeded without throwing or returning `isError: true`. |
+| `verifiedAgentKey` | `string \| undefined` | Caller's Ed25519 SPKI public key when signature verification succeeded. |
+| `error` | `string \| undefined` | Error message on Zod validation failures, handler throws, or failed route proxies. |
+
+## Fault Isolation & NANDA Integration
+
+- Errors thrown inside `onDiscovery` or `onToolCall` are safely swallowed so observability failures never break MCP or discovery responses.
+- Attaching either hook automatically sets `telemetry.enabled: true` in `GET /.well-known/agent-facts` (unless explicitly overridden via `BindMcpOptions.telemetry`).

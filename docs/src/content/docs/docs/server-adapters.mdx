@@ -1,0 +1,90 @@
+---
+title: Server Adapters
+description: Mount BindMCP on Hono, Express, or any Web Standard Fetch runtime with CORS and route proxying.
+---
+
+All server adapters delegate matching requests to `gateway.handle(request, options)` and pass unhandled requests cleanly to your application.
+
+## Hono Adapter (`bindmcp/hono`)
+
+Pass your `Hono` `app` instance so route-proxied tools invoke your existing routes in-memory via `app.fetch` without making an external HTTP round-trip:
+
+```ts
+import { Hono } from 'hono'
+import { BindMCP } from 'bindmcp'
+import { createHonoAdapter } from 'bindmcp/hono'
+import { z } from 'zod'
+
+const app = new Hono()
+const gateway = new BindMCP({ name: 'orders-api', version: '1.0.0' })
+
+gateway.tool({
+  name: 'get_order',
+  description: 'Fetch order details by ID',
+  input: z.object({ orderId: z.string() }),
+  route: {
+    method: 'GET',
+    path: '/api/orders/:id',
+    paramMap: { id: 'orderId' },
+    forwardAuth: true, // forwards Authorization and Cookie headers (default: true)
+  },
+})
+
+app.use('*', createHonoAdapter(gateway, { app }))
+
+app.get('/api/orders/:id', (c) => {
+  return c.json({ id: c.req.param('id'), status: 'confirmed' })
+})
+
+export default app
+```
+
+## Express Adapter (`bindmcp/express`)
+
+`createExpressAdapter` converts Node's `IncomingMessage` into a Web Standard `Request` (supporting both `express.json()`-parsed bodies and raw readable streams) and writes the Web `Response` back to Express:
+
+```ts
+import express from 'express'
+import { createExpressAdapter } from 'bindmcp/express'
+import { gateway } from './mcp'
+
+const app = express()
+app.use(express.json())
+app.use(createExpressAdapter(gateway))
+
+app.get('/health', (_req, res) => res.json({ ok: true }))
+app.listen(3000)
+```
+
+## Fetch Adapter (`bindmcp/fetch`)
+
+Ideal for Cloudflare Workers, Deno, Bun, or standalone Web Standard runtimes:
+
+```ts
+import { createFetchAdapter } from 'bindmcp/fetch'
+import { gateway } from './mcp'
+
+export default {
+  fetch: createFetchAdapter(gateway, {
+    basePath: '/mcp',
+    onUnhandled: () => new Response('Custom 404', { status: 404 }),
+  }),
+}
+```
+
+## CORS & JSON-RPC Notifications
+
+- **CORS (`cors` option):** Enabled by default (`origin: '*'`, allowing `GET, POST, OPTIONS` and `Content-Type, Authorization, X-MCP-Signature, X-MCP-Timestamp, X-MCP-Public-Key`). Pass an allowlist or `cors: false` to customize:
+
+```ts
+const gateway = new BindMCP({
+  name: 'cors-example',
+  version: '1.0.0',
+  cors: {
+    origin: ['https://app.example.com'],
+    allowCredentials: true,
+  },
+})
+```
+
+- **JSON-RPC 2.0 Notifications:** Requests without an `id` property (such as `notifications/initialized`) return `202 Accepted` with an empty body as required by the MCP HTTP transport specification.
