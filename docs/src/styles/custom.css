@@ -1,35 +1,37 @@
-@import url('https://api.fontshare.com/v2/css?f[]=erode@400,401,500,600&display=swap');
-
 :root {
-  --sl-font: 'Erode', Georgia, 'Times New Roman', serif;
-  --sl-color-accent-low: #1f331a;
-  --sl-color-accent: #456f3a;
-  --sl-color-accent-high: #9cc48f;
-  --sl-color-white: #f2efe8;
-  --sl-color-gray-1: #e5e1d8;
-  --sl-color-gray-2: #c9c2b6;
-  --sl-color-gray-3: #9b9084;
-  --sl-color-gray-4: #6b5b51;
-  --sl-color-gray-5: #3a2b23;
-  --sl-color-gray-6: #241914;
-  --sl-color-black: #18100c;
+  --sl-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --sl-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Dark mode palette (GitHub / Cloudflare Docs style) */
+  --sl-color-accent-low: #12263f;
+  --sl-color-accent: #2f81f7;
+  --sl-color-accent-high: #93c5fd;
+  --sl-color-white: #f0f6fc;
+  --sl-color-gray-1: #e6edf3;
+  --sl-color-gray-2: #b1bac4;
+  --sl-color-gray-3: #8b949e;
+  --sl-color-gray-4: #484f58;
+  --sl-color-gray-5: #21262d;
+  --sl-color-gray-6: #161b22;
+  --sl-color-black: #0d1117;
 }
 
 :root[data-theme='light'] {
-  --sl-color-accent-low: #dce7d8;
-  --sl-color-accent: #456f3a;
-  --sl-color-accent-high: #26411f;
-  --sl-color-white: #2a1d17;
-  --sl-color-gray-1: #3b2a22;
-  --sl-color-gray-2: #54433a;
-  --sl-color-gray-3: #6b5b51;
-  --sl-color-gray-4: #998c80;
-  --sl-color-gray-5: #cfc9bc;
-  --sl-color-gray-6: #dad5ca;
-  --sl-color-black: #e5e1d8;
+  /* Crisp white light mode (Cloudflare Docs / Hono style) */
+  --sl-color-accent-low: #dbeafe;
+  --sl-color-accent: #0051c3;
+  --sl-color-accent-high: #003682;
+  --sl-color-white: #0f172a;
+  --sl-color-gray-1: #1e293b;
+  --sl-color-gray-2: #334155;
+  --sl-color-gray-3: #475569;
+  --sl-color-gray-4: #94a3b8;
+  --sl-color-gray-5: #e2e8f0;
+  --sl-color-gray-6: #f8fafc;
+  --sl-color-black: #ffffff;
 }
 
 .site-title {
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  letter-spacing: -0.025em;
 }

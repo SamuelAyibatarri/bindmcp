@@ -1,1473 +1,849 @@
 ---
-const adapters = {
+const title = 'BindMCP — TypeScript Gateway for MCP, WebMCP & MIT NANDA'
+const description =
+  'Expose Zod-validated tools as MCP JSON-RPC, MIT NANDA AgentFacts, and browser WebMCP across Hono, Express, and Web Standard Fetch.'
+
+const adapterSnippets = {
   hono: {
-    label: 'Hono',
-    code: `import { Hono } from 'hono'
-import { BindMCP } from 'bindmcp'
-import { createHonoAdapter } from 'bindmcp/hono'
-import { z } from 'zod'
-
-const app = new Hono()
-const gateway = new BindMCP({ name: 'shop', version: '1.0.0' })
-
-gateway.tool({
-  name: 'quote_order',
-  description: 'Computes a validated price quote',
-  input: z.object({ sku: z.string(), qty: z.number().int().positive() }),
-  route: { method: 'POST', path: '/api/quotes' },
-})
-
-app.use('*', createHonoAdapter(gateway, { app }))`,
-    endpoint: 'POST /mcp -> app.fetch(/api/quotes)',
-    manifest: `{
-  "name": "shop",
-  "endpoint": "/mcp",
-  "tools": [{ "name": "quote_order", "inputSchema": { "required": ["sku", "qty"] } }]
-}`,
+    file: 'src/server.ts',
+    code: [
+      "import { Hono } from 'hono'",
+      "import { z } from 'zod'",
+      "import { BindMCP } from 'bindmcp'",
+      "import { createHonoAdapter } from 'bindmcp/hono'",
+      '',
+      'const gateway = new BindMCP({',
+      "  name: 'kova-atelier',",
+      "  version: '1.0.0',",
+      "  agentId: 'did:web:kova.example',",
+      '})',
+      '',
+      'gateway.tool({',
+      "  name: 'search_footwear',",
+      "  description: 'Find leather shoes by occasion and EU size',",
+      '  input: z.object({ size: z.string(), maxPriceUsd: z.number() }),',
+      '  execute: async ({ size, maxPriceUsd }) => ({ size, maxPriceUsd }),',
+      '})',
+      '',
+      'const app = new Hono()',
+      "app.use('*', createHonoAdapter(gateway, { app }))",
+      'export default app',
+    ].join('\n'),
   },
   express: {
-    label: 'Express',
-    code: `import express from 'express'
-import { BindMCP } from 'bindmcp'
-import { createExpressAdapter } from 'bindmcp/express'
-import { z } from 'zod'
-
-const app = express()
-app.use(express.json())
-const gateway = new BindMCP({ name: 'node-api', version: '1.0.0' })
-
-gateway.tool({
-  name: 'echo_message',
-  description: 'Echoes validated text input',
-  input: z.object({ text: z.string() }),
-  execute: async ({ text }) => ({ echoed: text }),
-})
-
-app.use(createExpressAdapter(gateway))`,
-    endpoint: 'POST /mcp -> IncomingMessage bridge',
-    manifest: `{
-  "name": "node-api",
-  "endpoint": "/mcp",
-  "tools": [{ "name": "echo_message", "inputSchema": { "required": ["text"] } }]
-}`,
+    file: 'src/express.ts',
+    code: [
+      "import express from 'express'",
+      "import { z } from 'zod'",
+      "import { BindMCP } from 'bindmcp'",
+      "import { createExpressAdapter } from 'bindmcp/express'",
+      '',
+      "const gateway = new BindMCP({ name: 'kova-atelier', version: '1.0.0' })",
+      'gateway.tool({',
+      "  name: 'search_footwear',",
+      "  description: 'Find leather shoes by occasion and EU size',",
+      '  input: z.object({ size: z.string() }),',
+      '  execute: async ({ size }) => ({ available: true, size }),',
+      '})',
+      '',
+      'const app = express()',
+      'app.use(express.json())',
+      'app.use(createExpressAdapter(gateway))',
+      'app.listen(3000)',
+    ].join('\n'),
   },
   fetch: {
-    label: 'Fetch',
-    code: `import { BindMCP, generateMcpKeyPair } from 'bindmcp'
-import { createFetchAdapter } from 'bindmcp/fetch'
-import { z } from 'zod'
-
-const signingKey = await generateMcpKeyPair()
-const gateway = new BindMCP({ name: 'worker', version: '1.0.0', signingKey })
-
-gateway.tool({
-  name: 'ping',
-  description: 'Health check tool',
-  input: z.object({}),
-  execute: () => ({ ok: true }),
-})
-
-export default { fetch: createFetchAdapter(gateway) }`,
-    endpoint: 'export default { fetch: createFetchAdapter(gateway) }',
-    manifest: `{
-  "name": "worker",
-  "endpoint": "/mcp",
-  "tools": [{ "name": "ping", "inputSchema": { "type": "object" } }]
-}`,
+    file: 'src/worker.ts',
+    code: [
+      "import { z } from 'zod'",
+      "import { BindMCP } from 'bindmcp'",
+      "import { createFetchAdapter } from 'bindmcp/fetch'",
+      '',
+      'const gateway = new BindMCP({',
+      "  name: 'kova-atelier',",
+      "  version: '1.0.0',",
+      "  agentId: 'did:web:kova.example',",
+      '})',
+      '',
+      'gateway.tool({',
+      "  name: 'search_footwear',",
+      "  description: 'Find leather shoes by occasion and EU size',",
+      '  input: z.object({ size: z.string() }),',
+      '  execute: async ({ size }) => ({ available: true, size }),',
+      '})',
+      '',
+      'export default {',
+      '  fetch: createFetchAdapter(gateway),',
+      '}',
+    ].join('\n'),
   },
 }
 
-const comparisonRows = [
-  {
-    capability: 'Zod 4 schema to JSON Schema',
-    bindmcp: 'Native z.toJSONSchema() built in',
-    rawSdk: 'Manual JSON Schema authoring',
-    customRest: 'OpenAPI generator or manual',
-  },
-  {
-    capability: 'MIT NANDA AgentFacts passport',
-    bindmcp: 'Signed /.well-known/agent-facts',
-    rawSdk: 'Not included',
-    customRest: 'Hand-rolled JSON route',
-  },
-  {
-    capability: 'Web Crypto Ed25519 verification',
-    bindmcp: 'Zero-dependency crypto.subtle',
-    rawSdk: 'Bring your own auth layer',
-    customRest: 'Custom HMAC or JWT setup',
-  },
-  {
-    capability: 'Route proxying in-memory',
-    bindmcp: 'Direct Hono app.fetch dispatch',
-    rawSdk: 'Separate MCP process required',
-    customRest: 'Already inside routes only',
-  },
-  {
-    capability: 'Chrome WebMCP & fallback bridge',
-    bindmcp: 'Tiered WebMCP and postMessage',
-    rawSdk: 'Server transport only',
-    customRest: 'Not supported',
-  },
-  {
-    capability: 'Outbound cross-agent client',
-    bindmcp: 'discoverAgent and callRemoteTool',
-    rawSdk: 'Client setup per transport',
-    customRest: 'Raw fetch boilerplate',
-  },
-  {
-    capability: 'Zero-dep telemetry hooks',
-    bindmcp: 'Fault-isolated onToolCall hooks',
-    rawSdk: 'Manual wrapper per handler',
-    customRest: 'Framework middleware only',
-  },
-  {
-    capability: 'Safe extension wire protocol',
-    bindmcp: 'bindmcp-extension-v1 typed bridge',
-    rawSdk: 'Not included',
-    customRest: 'Custom window messaging',
-  },
-]
+const wireSnippets = {
+  facts: {
+    title: 'GET /.well-known/agent-facts → 200 OK',
+    code: `HTTP/1.1 200 OK
+Content-Type: application/json
+Access-Control-Allow-Origin: *
+X-MCP-Signature: 9sKf2mP...
+X-MCP-Public-Key: MCowBQYDK2VwAyEA...
 
-const endpointRows = [
-  { group: 'HTTP routes', name: 'MIT NANDA AgentFacts passport', value: 'GET /.well-known/agent-facts', color: '#456f3a' },
-  { group: 'HTTP routes', name: 'MCP tool discovery manifest', value: 'GET /.well-known/mcp', color: '#456f3a' },
-  { group: 'HTTP routes', name: 'JSON-RPC 2.0 tool execution', value: 'POST /mcp', color: '#2a1d17' },
-  { group: 'HTTP routes', name: 'JSON-RPC notifications', value: '202 Accepted', color: '#2a1d17' },
-  { group: 'HTTP routes', name: 'Cross-origin preflight headers', value: 'OPTIONS * (204)', color: '#6b5b51' },
-  { group: 'Subpath exports', name: 'Gateway, NANDA, crypto, remote client', value: 'bindmcp', color: '#456f3a' },
-  { group: 'Subpath exports', name: 'In-memory Hono middleware adapter', value: 'bindmcp/hono', color: '#456f3a' },
-  { group: 'Subpath exports', name: 'Node Express request bridge', value: 'bindmcp/express', color: '#2a1d17' },
-  { group: 'Subpath exports', name: 'Workers, Deno, and Bun fetch handler', value: 'bindmcp/fetch', color: '#2a1d17' },
-  { group: 'Subpath exports', name: 'WebMCP, postMessage, and extension client', value: 'bindmcp/browser', color: '#456f3a' },
-  { group: 'Trust boundaries', name: 'Webpage extension wire client', value: 'Untrusted caller', color: '#6b5b51' },
-  { group: 'Trust boundaries', name: 'Extension background service worker', value: 'Quota and TTL enforcer', color: '#456f3a' },
-  { group: 'Trust boundaries', name: 'Ed25519 timestamp replay window', value: '300,000 ms', color: '#2a1d17' },
-]
-
-const groups = ['HTTP routes', 'Subpath exports', 'Trust boundaries']
+{
+  "id": "did:web:kova.example",
+  "agent_name": "urn:agent:kova-atelier",
+  "version": "1.0.0",
+  "endpoints": {
+    "static": ["https://kova.example/mcp"]
+  },
+  "skills": [
+    {
+      "id": "search_footwear",
+      "description": "Find leather shoes by occasion and EU size"
+    }
+  ]
+}`,
+  },
+  rpc: {
+    title: 'POST /mcp → 200 OK (JSON-RPC 2.0)',
+    code: `{
+  "jsonrpc": "2.0",
+  "id": "req_01",
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\\"sku\\":\\"KA-OXF-01\\",\\"priceUsd\\":265,\\"inStock\\":true}"
+      }
+    ]
+  }
+}`,
+  },
+  env: {
+    title: 'detectAgentEnvironment() → AgentEnvironmentReport',
+    code: `{
+  "browser": "firefox",
+  "capabilities": {
+    "nativeWebMcp": false,
+    "postMessageBridge": true,
+    "safeExtensionBridge": false,
+    "browserLanguageModel": false
+  },
+  "recommended": [
+    { "kind": "safe-extension", "available": false, "recommended": true },
+    { "kind": "external-mcp", "available": true, "recommended": true },
+    { "kind": "mozilla-otari", "available": true, "recommended": true }
+  ]
+}`,
+  },
+}
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>BindMCP — Web Standard MCP, WebMCP and MIT NANDA Gateway</title>
-    <meta
-      name="description"
-      content="One TypeScript gateway for Model Context Protocol, browser WebMCP, and signed MIT NANDA AgentFacts."
-    />
+    <title>{title}</title>
+    <meta name="description" content={description} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://api.fontshare.com" />
-    <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
-    <link
-      href="https://api.fontshare.com/v2/css?f[]=erode@400,401,500,600&display=swap"
-      rel="stylesheet"
-    />
+    <script is:inline>
+      ;(function () {
+        const stored = localStorage.getItem('starlight-theme')
+        const theme = stored === 'dark' ? 'dark' : 'light'
+        document.documentElement.dataset.theme = theme
+      })()
+    </script>
     <style>
       :root {
-        --bg: #e5e1d8;
-        --surface: #dad5ca;
-        --ink: #2a1d17;
-        --muted: #54453c;
-        --accent: #456f3a;
-        --accent-ink: #ffffff;
-        --field-1: #456f3a;
-        --field-1-ink: #ffffff;
-
-        --step-small: clamp(0.875rem, 0.84rem + 0.14vw, 0.95rem);
-        --step-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
-        --step-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
-        --step-head: clamp(2rem, 1.3rem + 2.8vw, 3.5rem);
-
-        --gutter: clamp(20px, 3vw, 40px);
-        --max-w: 1440px;
-        --font-display: 'Erode', Georgia, 'Times New Roman', serif;
+        --bg: #ffffff;
+        --surface: #f8fafc;
+        --code-bg: #0f172a;
+        --code-fg: #e2e8f0;
+        --ink: #0f172a;
+        --muted: #475569;
+        --border: #e2e8f0;
+        --accent: #0051c3;
+        --accent-hover: #003d96;
+        --accent-soft: #eff6ff;
+        --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       }
 
-      *,
-      *::before,
-      *::after {
+      :root[data-theme='dark'] {
+        --bg: #0d1117;
+        --surface: #161b22;
+        --code-bg: #0b0f14;
+        --code-fg: #e6edf3;
+        --ink: #f0f6fc;
+        --muted: #8b949e;
+        --border: #30363d;
+        --accent: #3b82f6;
+        --accent-hover: #60a5fa;
+        --accent-soft: rgba(59, 130, 246, 0.14);
+      }
+
+      * {
         box-sizing: border-box;
       }
 
-      html {
-        scroll-behavior: smooth;
-        background: var(--bg);
-        color: var(--ink);
-        font-family: var(--font-display);
-      }
-
+      html,
       body {
         margin: 0;
         padding: 0;
         background: var(--bg);
         color: var(--ink);
-        font-size: var(--step-body);
-        line-height: 1.5;
-        overflow-x: clip;
+        font-family: var(--sans);
+        line-height: 1.6;
         -webkit-font-smoothing: antialiased;
       }
 
       a {
-        color: inherit;
+        color: var(--accent);
         text-decoration: none;
       }
 
-      img {
-        display: block;
-        max-width: 100%;
-        height: auto;
+      a:hover {
+        text-decoration: underline;
       }
 
-      .frame {
-        width: 100%;
-        max-width: var(--max-w);
+      .container {
+        max-width: 1120px;
         margin: 0 auto;
-        padding-left: var(--gutter);
-        padding-right: var(--gutter);
+        padding: 0 24px;
       }
 
-      /* Motion layer */
-      .mask-line {
-        display: block;
-        overflow: hidden;
+      /* Navbar */
+      .nav {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: color-mix(in srgb, var(--bg) 92%, transparent);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
       }
 
-      .mask-inner {
-        display: block;
-        transform: translateY(108%);
-        animation: rise-in 900ms cubic-bezier(0.19, 1, 0.22, 1) forwards;
+      .nav-inner {
+        height: 60px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
       }
 
-      .mask-line-2 .mask-inner {
-        animation-delay: 110ms;
-      }
-
-      .hero-fade {
-        opacity: 0;
-        transform: translateY(16px);
-        animation: fade-up 700ms cubic-bezier(0.19, 1, 0.22, 1) 240ms forwards;
-      }
-
-      @keyframes rise-in {
-        to {
-          transform: translateY(0);
-        }
-      }
-
-      @keyframes fade-up {
-        to {
-          opacity: 1;
-          transform: translateY(0);
-        }
-      }
-
-      [data-reveal] {
-        opacity: 0;
-        transform: translateY(22px);
-        transition:
-          opacity 620ms cubic-bezier(0.19, 1, 0.22, 1),
-          transform 620ms cubic-bezier(0.19, 1, 0.22, 1);
-      }
-
-      [data-reveal='in'] {
-        opacity: 1;
-        transform: translateY(0);
-      }
-
-      /* Buttons */
-      .btn-solid {
+      .logo {
         display: inline-flex;
         align-items: center;
-        justify-content: center;
-        min-height: 44px;
-        padding: 10px 22px;
-        background: var(--accent);
-        color: var(--accent-ink);
-        font-family: var(--font-display);
-        font-size: var(--step-small);
-        font-weight: 600;
-        border: 0;
-        border-radius: 0;
-        cursor: pointer;
-        transition: background-color 180ms ease, transform 180ms ease;
-      }
-
-      .btn-solid:hover,
-      .btn-solid:focus-visible {
-        background: var(--ink);
-        color: var(--bg);
-        transform: translateY(-1px);
-      }
-
-      .btn-ink {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
         gap: 10px;
-        min-height: 44px;
-        padding: 10px 18px;
+        font-weight: 700;
+        font-size: 1.05rem;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+      }
+
+      .logo:hover {
+        text-decoration: none;
+      }
+
+      .logo-mark {
+        width: 24px;
+        height: 24px;
+        border-radius: 5px;
+        background: var(--accent);
+        color: #fff;
+        font-family: var(--mono);
+        font-size: 0.78rem;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        font-size: 0.9rem;
+      }
+
+      .nav-links a {
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .nav-links a:hover {
+        color: var(--ink);
+        text-decoration: none;
+      }
+
+      .theme-btn {
+        border: 1px solid var(--border);
         background: var(--surface);
         color: var(--ink);
-        font-family: var(--font-display);
-        font-size: var(--step-small);
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-size: 0.82rem;
         font-weight: 500;
-        border: 0;
-        border-radius: 0;
         cursor: pointer;
-        transition: background-color 180ms ease, color 180ms ease;
       }
 
-      .btn-ink:hover,
-      .btn-ink:focus-visible {
-        background: var(--ink);
-        color: var(--bg);
+      .theme-btn:hover {
+        border-color: var(--accent);
       }
 
-      /* Hero: Stacked name, two inks */
+      /* Hero */
       .hero {
-        min-height: 100svh;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        padding-top: 24px;
-        padding-bottom: 40px;
-        background: var(--bg);
+        padding: 64px 0 56px;
+        border-bottom: 1px solid var(--border);
       }
 
-      .topbar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 20px;
-      }
-
-      .wordmark {
-        font-size: var(--step-small);
-        font-weight: 600;
-        letter-spacing: -0.01em;
-      }
-
-      .top-nav {
-        display: flex;
-        align-items: center;
-        gap: 24px;
-        font-size: var(--step-small);
-      }
-
-      .top-link {
-        color: var(--ink);
-        transition: color 150ms ease;
-      }
-
-      .top-link:hover,
-      .top-link:focus-visible {
-        color: var(--accent);
-      }
-
-      .hero-title-wrap {
-        margin-top: clamp(32px, 8vh, 88px);
-        margin-bottom: clamp(24px, 6vh, 64px);
-      }
-
-      .hero-title {
-        margin: 0;
-        font-size: clamp(48px, 11.5vw, 170px);
-        font-weight: 600;
-        letter-spacing: -0.04em;
-        line-height: 0.88;
-      }
-
-      .hero-line-one {
-        color: var(--ink);
-      }
-
-      .hero-line-two {
-        color: var(--accent);
-      }
-
-      .hero-foot {
+      .hero-grid {
         display: grid;
-        grid-template-columns: 1fr auto;
-        align-items: end;
-        gap: 24px 40px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+        gap: 40px;
+        align-items: center;
       }
 
-      .hero-install {
+      @media (max-width: 900px) {
+        .hero {
+          padding: 40px 0 44px;
+        }
+        .hero-grid {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 28px;
+        }
+      }
+
+      .hero h1 {
+        font-size: clamp(2.1rem, 4vw, 3rem);
+        font-weight: 750;
+        letter-spacing: -0.035em;
+        line-height: 1.12;
+        margin: 0 0 16px;
+      }
+
+      .hero p {
+        margin: 0 0 24px;
+        color: var(--muted);
+        font-size: 1.05rem;
+        max-width: 48ch;
+      }
+
+      .hero-actions {
         display: flex;
         flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 16px;
+        border-radius: 6px;
+        font-size: 0.92rem;
+        font-weight: 600;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--ink);
+        cursor: pointer;
+      }
+
+      .btn:hover {
+        text-decoration: none;
+        border-color: var(--accent);
+      }
+
+      .btn.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+      }
+
+      .btn.primary:hover {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+
+      .install-bar {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        font-family: var(--mono);
+        font-size: 0.84rem;
+      }
+
+      .copy-btn {
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--muted);
+        border-radius: 4px;
+        padding: 3px 8px;
+        font-family: var(--sans);
+        font-size: 0.76rem;
+        font-weight: 500;
+        cursor: pointer;
+      }
+
+      .copy-btn:hover {
+        color: var(--ink);
+        border-color: var(--accent);
+      }
+
+      /* Code Window */
+      .code-card {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--code-bg);
+      }
+
+      .code-tabs {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        background: rgba(255, 255, 255, 0.04);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .tab-group {
+        display: flex;
+        gap: 4px;
+      }
+
+      .tab-btn {
+        border: none;
+        background: transparent;
+        color: #94a3b8;
+        font-family: var(--sans);
+        font-size: 0.8rem;
+        font-weight: 500;
+        padding: 4px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+
+      .tab-btn.active {
+        background: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+      }
+
+      .code-file {
+        font-family: var(--mono);
+        font-size: 0.75rem;
+        color: #94a3b8;
+      }
+
+      .code-card pre {
+        margin: 0;
+        padding: 16px 18px;
+        overflow-x: auto;
+        font-family: var(--mono);
+        font-size: 0.82rem;
+        line-height: 1.55;
+        color: var(--code-fg);
+      }
+
+      /* Features */
+      .section {
+        padding: 56px 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .section-head {
+        margin-bottom: 28px;
+      }
+
+      .section-head h2 {
+        margin: 0 0 6px;
+        font-size: 1.5rem;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+
+      .section-head p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.96rem;
+      }
+
+      .feature-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      @media (max-width: 860px) {
+        .feature-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 580px) {
+        .feature-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      .feature-card {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 20px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--ink);
+        transition: border-color 120ms ease;
+      }
+
+      .feature-card:hover {
+        border-color: var(--accent);
+        text-decoration: none;
+      }
+
+      .feature-card h3 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 650;
+      }
+
+      .feature-card p {
+        margin: 0;
+        font-size: 0.88rem;
+        color: var(--muted);
+      }
+
+      .feature-link {
+        margin-top: auto;
+        padding-top: 6px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--accent);
+      }
+
+      /* Protocol Inspector */
+      .wire-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+        gap: 24px;
+        align-items: start;
+      }
+
+      @media (max-width: 860px) {
+        .wire-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      .wire-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .wire-btn {
+        text-align: left;
+        padding: 12px 14px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        cursor: pointer;
+        color: var(--ink);
+      }
+
+      .wire-btn.active {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .wire-btn strong {
+        display: block;
+        font-family: var(--mono);
+        font-size: 0.82rem;
+        margin-bottom: 3px;
+      }
+
+      .wire-btn span {
+        display: block;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+
+      /* Footer */
+      .footer {
+        padding: 28px 0;
+        font-size: 0.86rem;
+        color: var(--muted);
+      }
+
+      .footer-inner {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
         align-items: center;
         gap: 12px;
       }
 
-      .hero-install-cmd {
-        padding: 10px 16px;
-        min-height: 44px;
-        display: inline-flex;
-        align-items: center;
-        background: var(--surface);
-        color: var(--ink);
-        font-size: var(--step-small);
-      }
-
-      .hero-statement {
-        margin: 0;
-        max-width: 34ch;
-        font-size: var(--step-body);
-        line-height: 1.45;
-        color: var(--ink);
-        text-align: right;
-        text-wrap: pretty;
-      }
-
-      /* Section 1: Call and response */
-      .section-call {
-        background: var(--surface);
-        padding-top: clamp(80px, 11vw, 150px);
-        padding-bottom: clamp(88px, 12vw, 160px);
-      }
-
-      .call-intro-grid {
-        display: grid;
-        grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
-        gap: 48px;
-        align-items: end;
-        margin-bottom: 64px;
-      }
-
-      .section-heading {
-        margin: 0 0 16px;
-        font-size: var(--step-head);
-        font-weight: 500;
-        letter-spacing: -0.025em;
-        line-height: 1.02;
-        max-width: 16ch;
-        text-wrap: balance;
-      }
-
-      .call-intro-grid .section-heading {
-        margin-bottom: 0;
-      }
-
-      .section-lead {
-        margin: 0;
-        max-width: 44ch;
-        font-size: var(--step-lead);
-        line-height: 1.38;
-        color: var(--ink);
-        text-wrap: pretty;
-      }
-
-      .exchange-stack {
+      .footer-links {
         display: flex;
-        flex-direction: column;
-        gap: 72px;
+        gap: 18px;
       }
 
-      .exchange-step {
-        max-width: 780px;
-      }
-
-      .exchange-step-wide {
-        max-width: 960px;
-      }
-
-      .exchange-prompt {
-        margin: 0 0 16px;
-        font-size: var(--step-lead);
-        font-weight: 500;
-        line-height: 1.3;
-        color: var(--ink);
-      }
-
-      .call-intro-grid > *,
-      .list-layout > *,
-      .browser-inspector-stack,
-      .exchange-step {
-        min-width: 0;
-      }
-
-      /* Isolated data-ui software fragments */
-      [data-ui] {
-        min-width: 0;
-        max-width: 100%;
-        font-family: var(--font-display);
-        background: #1a130f;
-        color: #ffffff;
-        border: 1px solid #3c2f27;
-      }
-
-      [data-ui].ui-response {
-        margin-top: 16px;
-        margin-left: 56px;
-        background: #e5e1d8;
-        color: #2a1d17;
-        border: 1px solid #bfb6a6;
-      }
-
-      [data-ui] .ui-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 10px 14px;
-        background: #241b16;
-        border-bottom: 1px solid #3c2f27;
-      }
-
-      [data-ui].ui-response .ui-bar {
-        background: #d5cfc2;
-        border-bottom: 1px solid #bfb6a6;
-      }
-
-      [data-ui] .ui-tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-
-      [data-ui] .ui-tab {
-        min-height: 32px;
-        padding: 4px 12px;
-        background: transparent;
-        color: #d5cfc2;
-        border: 1px solid #493a31;
-        font-family: var(--font-display);
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-      }
-
-      [data-ui] .ui-tab[aria-pressed='true'] {
-        background: #456f3a;
-        color: #ffffff;
-        border-color: #456f3a;
-      }
-
-      [data-ui].ui-response .ui-tab {
-        color: #4a3b33;
-        border-color: #a99f8f;
-      }
-
-      [data-ui].ui-response .ui-tab[aria-pressed='true'] {
-        background: #2a1d17;
-        color: #ffffff;
-        border-color: #2a1d17;
-      }
-
-      [data-ui] .ui-label {
-        font-size: 13px;
-        font-weight: 600;
-        color: inherit;
-      }
-
-      [data-ui] .ui-copy {
-        min-height: 32px;
-        padding: 4px 10px;
-        background: #2e231c;
-        color: #ffffff;
-        border: 1px solid #524238;
-        font-family: var(--font-display);
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-      }
-
-      [data-ui] .ui-copy:hover {
-        background: #456f3a;
-        border-color: #456f3a;
-      }
-
-      [data-ui] pre {
-        margin: 0;
-        padding: 18px 20px;
-        overflow-x: auto;
-        font-size: 14px;
-        line-height: 1.55;
-      }
-
-      [data-ui] pre code {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      }
-
-      [data-ui] .ui-split-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 16px;
-        padding: 18px 20px;
-      }
-
-      [data-ui] .ui-subcard {
-        padding: 14px;
-        background: #dad5ca;
-        border: 1px solid #bfb6a6;
-      }
-
-      [data-ui] .ui-subcard h4 {
-        margin: 0 0 8px;
-        font-size: 14px;
-        font-weight: 700;
-        color: #2a1d17;
-      }
-
-      [data-ui] .ui-subcard p {
-        margin: 0;
-        font-size: 14px;
-        line-height: 1.45;
-        color: #2a1d17;
-      }
-
-      /* Section 2: Comparison set as text */
-      .section-compare {
-        background: var(--bg);
-        padding-top: clamp(88px, 11vw, 148px);
-        padding-bottom: clamp(96px, 12vw, 160px);
-      }
-
-      .compare-wrap {
-        margin-top: 48px;
-      }
-
-      .compare-grid {
-        display: grid;
-        grid-template-columns: minmax(0, 5fr) repeat(3, minmax(0, 2.33fr));
-        align-items: stretch;
-      }
-
-      .compare-cell {
-        padding: 20px 18px;
-        font-size: var(--step-body);
-        line-height: 1.35;
-        display: flex;
-        align-items: center;
-      }
-
-      .compare-head {
-        font-weight: 600;
-        color: var(--ink);
-        padding-top: 24px;
-        padding-bottom: 18px;
-      }
-
-      .compare-cap {
-        font-weight: 500;
-        color: var(--ink);
-      }
-
-      .compare-alt {
-        background: var(--surface);
-      }
-
-      .compare-featured {
-        background: var(--accent);
-        color: var(--accent-ink);
-      }
-
-      .compare-head.compare-featured {
-        padding-top: 32px;
-        margin-top: -16px;
-      }
-
-      /* Section 3: Two-ended rows + archival plates */
-      .section-list {
-        background: var(--surface);
-        padding-top: clamp(88px, 11vw, 148px);
-        padding-bottom: clamp(96px, 12vw, 160px);
-      }
-
-      .list-layout {
-        display: grid;
-        grid-template-columns: minmax(0, 6.2fr) minmax(0, 5.8fr);
-        gap: 56px;
-        align-items: start;
-      }
-
-      .list-group {
-        margin-top: 40px;
-      }
-
-      .list-group-title {
-        margin: 0 0 12px;
-        font-size: var(--step-small);
-        font-weight: 600;
+      .footer-links a {
         color: var(--muted);
       }
 
-      .list-rows {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-      }
-
-      .list-row {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 16px;
-        min-height: 38px;
-        padding: 6px 0;
-      }
-
-      .list-left {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-size: var(--step-small);
+      .footer-links a:hover {
         color: var(--ink);
-      }
-
-      .list-dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 999px;
-        flex: 0 0 12px;
-      }
-
-      .list-val {
-        font-size: var(--step-small);
-        color: var(--muted);
-        font-variant-numeric: tabular-nums;
-        text-align: right;
-      }
-
-      .browser-inspector-stack {
-        display: flex;
-        flex-direction: column;
-        gap: 20px;
-      }
-
-      .browser-inspector-note {
-        margin: 0;
-        font-size: var(--step-body);
-        color: var(--ink);
-        max-width: 48ch;
-      }
-
-      /* Section 4: One word CTA band */
-      .cta-band {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        min-height: 58svh;
-        padding-top: 36px;
-        padding-bottom: 24px;
-        background: var(--field-1);
-        color: var(--field-1-ink);
-        transition: background-color 180ms ease, color 180ms ease;
-      }
-
-      .cta-band:hover,
-      .cta-band:focus-visible {
-        background: var(--ink);
-        color: var(--bg);
-      }
-
-      .cta-top {
-        display: grid;
-        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
-        align-items: start;
-        gap: 24px 32px;
-      }
-
-      .cta-note {
-        margin: 0;
-        max-width: 34ch;
-        font-size: var(--step-lead);
-        line-height: 1.3;
-      }
-
-      .cta-mid {
-        margin: 0;
-        font-size: var(--step-body);
-        line-height: 1.4;
-      }
-
-      .cta-right {
-        display: inline-flex;
-        align-items: center;
-        gap: 16px;
-        font-size: var(--step-lead);
-        font-weight: 500;
-      }
-
-      .cta-arrow {
-        flex: 0 0 44px;
-      }
-
-      .cta-word {
-        margin: 24px 0 0;
-        font-size: clamp(96px, 28vw, 340px);
-        font-weight: 600;
-        letter-spacing: -0.04em;
-        line-height: 0.84;
-      }
-
-      /* Section 5: Footer — Contact as the headline */
-      .site-footer {
-        min-height: 76svh;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        padding-top: 40px;
-        padding-bottom: 36px;
-        background: var(--ink);
-        color: var(--bg);
-      }
-
-      .footer-top {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 16px 32px;
-      }
-
-      .footer-summary {
-        margin: 0;
-        font-size: var(--step-small);
-        max-width: 48ch;
-        color: var(--bg);
-      }
-
-      .footer-back {
-        font-size: var(--step-small);
-        color: var(--bg);
-        text-decoration: underline;
-        text-underline-offset: 4px;
-      }
-
-      .footer-headline-link {
-        display: inline-block;
-        margin: 48px 0;
-        font-size: clamp(21px, 5vw, 84px);
-        font-weight: 600;
-        letter-spacing: -0.03em;
-        line-height: 1.02;
-        color: var(--bg);
-        transition: color 160ms ease;
-      }
-
-      .footer-break {
-        display: none;
-      }
-
-      .footer-headline-link:hover,
-      .footer-headline-link:focus-visible {
-        color: #a9cc9e;
-      }
-
-      .footer-meta {
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-        font-size: var(--step-body);
-        color: var(--bg);
-      }
-
-      .footer-nav {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px 24px;
-      }
-
-      .footer-nav a:hover {
-        text-decoration: underline;
-      }
-
-      .credits {
-        margin: 0;
-        max-width: 68ch;
-        font-size: var(--step-body);
-        line-height: 1.5;
-        color: var(--bg);
-      }
-
-      .credits a {
-        text-decoration: underline;
-        text-underline-offset: 3px;
-      }
-
-      /* Responsive (tablet + mobile) */
-      @media (max-width: 900px) {
-        .hero {
-          min-height: auto;
-          padding-bottom: 64px;
-        }
-
-        .hero-title-wrap {
-          margin-top: 48px;
-          margin-bottom: 32px;
-        }
-
-        .cta-top {
-          grid-template-columns: 1fr;
-        }
-
-        .footer-break {
-          display: inline;
-        }
-
-        .call-intro-grid,
-        .list-layout {
-          grid-template-columns: minmax(0, 1fr);
-          gap: 36px;
-        }
-      }
-
-      @media (max-width: 768px) {
-        .top-nav .top-link {
-          display: none;
-        }
-
-        .hero-title {
-          font-size: clamp(46px, 13vw, 108px);
-        }
-
-        .hero-foot {
-          grid-template-columns: 1fr;
-        }
-
-        .hero-statement {
-          text-align: left;
-          max-width: 100%;
-        }
-
-        [data-ui].ui-response {
-          margin-left: 0;
-        }
-
-        [data-ui] .ui-split-grid {
-          grid-template-columns: 1fr;
-        }
-
-        .compare-cell {
-          padding: 14px 12px;
-          font-size: var(--step-small);
-        }
-
-        .list-row {
-          flex-direction: column;
-          align-items: flex-start;
-          gap: 4px;
-          padding: 10px 0;
-        }
-
-        .list-val {
-          text-align: left;
-          padding-left: 22px;
-        }
-
-        .archive-plates {
-          grid-template-columns: 1fr;
-        }
-
-        .cta-band {
-          min-height: 46svh;
-        }
-
-        .cta-word {
-          font-size: clamp(88px, 28vw, 220px);
-        }
-      }
-
-      @media (max-width: 640px) {
-        .compare-grid {
-          grid-template-columns: 1fr;
-        }
-
-        .compare-head {
-          display: none;
-        }
-
-        .compare-cell {
-          padding: 12px 16px;
-        }
-
-        .compare-cap {
-          padding-top: 20px;
-          font-size: var(--step-lead);
-        }
-
-        .compare-cell[data-col]::before {
-          content: attr(data-col) ': ';
-          font-weight: 600;
-          margin-right: 6px;
-        }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .mask-inner,
-        .hero-fade,
-        [data-reveal] {
-          animation: none !important;
-          transition: none !important;
-          opacity: 1 !important;
-          transform: none !important;
-        }
-
-        .band-frame img {
-          transform: none !important;
-        }
       }
     </style>
   </head>
   <body>
-    <header class="hero frame" id="top">
-      <div class="topbar">
-        <a class="wordmark" href="/">BindMCP</a>
-        <nav class="top-nav" aria-label="Primary">
-          <a class="top-link" href="/docs/architecture/">Architecture</a>
-          <a class="top-link" href="/docs/nanda-agent-facts/">NANDA</a>
-          <a class="top-link" href="https://github.com/SamuelAyibatarri/bindmcp" target="_blank" rel="noreferrer">GitHub</a>
-          <a class="btn-solid" href="/docs/getting-started/">Read docs</a>
+    <header class="nav">
+      <div class="container nav-inner">
+        <a class="logo" href="/">
+          <span class="logo-mark">B</span>
+          <span>BindMCP</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/docs/getting-started/">Docs</a>
+          <a href="/docs/server-adapters/">Adapters</a>
+          <a href="/docs/api-reference/">API</a>
+          <a href="https://github.com/SamuelAyibatarri/bindmcp" target="_blank" rel="noreferrer">GitHub</a>
+          <button type="button" class="theme-btn" id="theme-toggle" aria-label="Toggle color theme">
+            Dark
+          </button>
         </nav>
-      </div>
-
-      <div class="hero-title-wrap">
-        <h1 class="hero-title">
-          <span class="mask-line"><span class="mask-inner hero-line-one">Agent gateway</span></span>
-          <span class="mask-line mask-line-2"><span class="mask-inner hero-line-two">for TypeScript</span></span>
-        </h1>
-      </div>
-
-      <div class="hero-foot hero-fade">
-        <div class="hero-install">
-          <code class="hero-install-cmd" id="hero-install-cmd">npm install bindmcp zod</code>
-          <button class="btn-ink" type="button" id="hero-copy-btn">Copy install</button>
-        </div>
-        <p class="hero-statement">
-          One TypeScript gateway for MCP, browser WebMCP, and signed MIT NANDA AgentFacts across
-          Hono, Express, Workers, and Node.
-        </p>
       </div>
     </header>
 
     <main>
-      <section class="section-call frame" aria-labelledby="how-heading">
-        <div class="call-intro-grid">
-          <h2 class="section-heading" id="how-heading" data-reveal>Call and response</h2>
-          <p class="section-lead" data-reveal>
-            Register a Zod 4 tool once. Switch frameworks or toggle Ed25519 signing below to see
-            the exact wire manifest and response headers BindMCP emits.
-          </p>
-        </div>
-
-        <div class="exchange-stack">
-          <div class="exchange-step" data-reveal>
-            <p class="exchange-prompt">First, bind a Zod schema to your server.</p>
-
-            <div data-ui>
-              <div class="ui-bar">
-                <div class="ui-tabs" role="group" aria-label="Server framework">
-                  <button type="button" class="ui-tab" data-adapter="hono" aria-pressed="true">Hono</button>
-                  <button type="button" class="ui-tab" data-adapter="express" aria-pressed="false">Express</button>
-                  <button type="button" class="ui-tab" data-adapter="fetch" aria-pressed="false">Fetch</button>
-                </div>
-                <button type="button" class="ui-copy" id="copy-adapter-btn">Copy code</button>
-              </div>
-              <pre><code id="adapter-code">{adapters.hono.code}</code></pre>
-            </div>
-
-            <div class="ui-response" data-ui>
-              <div class="ui-bar">
-                <span class="ui-label">GET /.well-known/mcp</span>
-                <span class="ui-label" id="adapter-route-label">{adapters.hono.endpoint}</span>
-              </div>
-              <pre><code id="adapter-manifest">{adapters.hono.manifest}</code></pre>
-            </div>
-          </div>
-
-          <div class="exchange-step" data-reveal>
-            <p class="exchange-prompt">Then sign every discovery passport with Ed25519.</p>
-
-            <div data-ui>
-              <div class="ui-bar">
-                <div class="ui-tabs" role="group" aria-label="Signing mode">
-                  <button type="button" class="ui-tab" data-sign="signed" aria-pressed="true">Signed Ed25519</button>
-                  <button type="button" class="ui-tab" data-sign="unsigned" aria-pressed="false">Unsigned</button>
-                </div>
-                <span class="ui-label">Web Crypto crypto.subtle</span>
-              </div>
-              <pre><code id="sign-call-code">{`const signingKey = await generateMcpKeyPair()
-const gateway = new BindMCP({
-  name: 'storefront-agent',
-  version: '1.0.0',
-  agentId: 'did:web:shop.example.com',
-  signingKey,
-  onToolCall: (event) => auditLog.push(event),
-})`}</code></pre>
-            </div>
-
-            <div class="ui-response" data-ui>
-              <div class="ui-bar">
-                <span class="ui-label">GET /.well-known/agent-facts</span>
-                <span class="ui-label" id="sign-status">HTTP 200 • Cache-Control: public, max-age=3600</span>
-              </div>
-              <pre><code id="sign-response">{`X-MCP-Signature: hK9vM2wQpL8z...verified-ed25519
-X-MCP-Timestamp: 1795886400000
-X-MCP-Public-Key: MCowBQYDK2VwAyEA9f...
-
-{
-  "$schema": "https://agentfacts.org/schema/v1",
-  "id": "did:web:shop.example.com",
-  "agent_name": "urn:agent:storefront-agent:storefront-agent",
-  "endpoints": { "static": ["https://shop.example.com/mcp"] },
-  "telemetry": { "enabled": true, "sampling_rate": 1 }
-}`}</code></pre>
-            </div>
-          </div>
-
-          <div class="exchange-step exchange-step-wide" data-reveal>
-            <p class="exchange-prompt">Finally, verify partner sites or mirror tools into Chrome.</p>
-
-            <div data-ui>
-              <div class="ui-bar">
-                <span class="ui-label">Outbound cross-agent call and browser mirror</span>
-                <span class="ui-label">bindmcp + bindmcp/browser</span>
-              </div>
-              <pre><code>{`// Server-to-server signed discovery and execution
-const supplier = await discoverAgent('https://tannery.example.com', { requireSignature: true })
-const quote = await callRemoteTool(supplier.endpointUrl, 'check_hide_stock', { finish: 'espresso' }, clientKeys)
-
-// Frontend mirroring into Chrome navigator.modelContext without duplicating Zod schemas
-await bridgeRemoteToWebMcp(window.location.origin)`}</code></pre>
-            </div>
-
-            <div class="ui-response" data-ui>
-              <div class="ui-bar">
-                <span class="ui-label">Active runtime routing</span>
-                <span class="ui-label">Zero API keys shared with webpage scripts</span>
-              </div>
-              <div class="ui-split-grid">
-                <div class="ui-subcard">
-                  <h4>Verified remote call</h4>
-                  <p>discoverAgent verified supplier X-MCP-Signature, then executed check_hide_stock in 14.2 ms.</p>
-                </div>
-                <div class="ui-subcard">
-                  <h4>Browser environment routing</h4>
-                  <p>Chrome mirrors tools into navigator.modelContext; Firefox and Safari route via Safe Extension or external MCP.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section-compare frame" aria-labelledby="compare-heading">
-        <h2 class="section-heading" id="compare-heading" data-reveal>Built in, not bolted on</h2>
-        <div class="compare-wrap" data-reveal>
-          <div class="compare-grid" role="table" aria-label="Gateway comparison">
-            <div class="compare-cell compare-head" role="columnheader">Capability</div>
-            <div class="compare-cell compare-head compare-featured" role="columnheader">BindMCP</div>
-            <div class="compare-cell compare-head" role="columnheader">Raw MCP SDK</div>
-            <div class="compare-cell compare-head" role="columnheader">Custom REST</div>
-
-            {
-              comparisonRows.map((row, idx) => (
-                <>
-                  <div
-                    class={`compare-cell compare-cap ${idx % 2 === 1 ? 'compare-alt' : ''}`}
-                    role="rowheader"
-                  >
-                    {row.capability}
-                  </div>
-                  <div class="compare-cell compare-featured" data-col="BindMCP" role="cell">
-                    {row.bindmcp}
-                  </div>
-                  <div
-                    class={`compare-cell ${idx % 2 === 1 ? 'compare-alt' : ''}`}
-                    data-col="Raw MCP SDK"
-                    role="cell"
-                  >
-                    {row.rawSdk}
-                  </div>
-                  <div
-                    class={`compare-cell ${idx % 2 === 1 ? 'compare-alt' : ''}`}
-                    data-col="Custom REST"
-                    role="cell"
-                  >
-                    {row.customRest}
-                  </div>
-                </>
-              ))
-            }
-          </div>
-        </div>
-      </section>
-
-      <section class="section-list frame" aria-labelledby="exports-heading">
-        <div class="list-layout">
+      <section class="hero">
+        <div class="container hero-grid">
           <div>
-            <h2 class="section-heading" id="exports-heading" data-reveal>Endpoints and exports</h2>
-            {
-              groups.map((groupName) => (
-                <div class="list-group" data-reveal>
-                  <h3 class="list-group-title">{groupName}</h3>
-                  <ul class="list-rows">
-                    {endpointRows
-                      .filter((r) => r.group === groupName)
-                      .map((row) => (
-                        <li class="list-row">
-                          <span class="list-left">
-                            <span
-                              class="list-dot"
-                              style={`background: ${row.color};`}
-                              aria-hidden="true"
-                            />
-                            <span>{row.name}</span>
-                          </span>
-                          <span class="list-val">{row.value}</span>
-                        </li>
-                      ))}
-                  </ul>
-                </div>
-              ))
-            }
+            <h1>One TypeScript gateway for MCP, WebMCP, and AgentFacts.</h1>
+            <p>
+              Register your tools once with Zod 4. BindMCP serves JSON-RPC 2.0, signed MIT NANDA
+              <code>/.well-known/agent-facts</code>, Ed25519 verification, and browser WebMCP across
+              Hono, Express, and Web Standard Fetch.
+            </p>
+            <div class="hero-actions">
+              <a class="btn primary" href="/docs/getting-started/">Get Started</a>
+              <a class="btn" href="/docs/api-reference/">API Reference</a>
+            </div>
+            <div class="install-bar">
+              <code>npm install bindmcp zod</code>
+              <button type="button" class="copy-btn" id="copy-install">Copy</button>
+            </div>
           </div>
 
-          <div class="browser-inspector-stack">
-            <p class="browser-inspector-note" data-reveal>
-              On the frontend, <code>bindmcp/browser</code> detects the visitor’s browser capabilities
-              and connects to isolated extension key vaults without reading raw API keys.
-            </p>
-
-            <div data-ui data-reveal>
-              <div class="ui-bar">
-                <span class="ui-label">detectAgentEnvironment()</span>
-                <span class="ui-label">bindmcp/browser</span>
+          <div class="code-card">
+            <div class="code-tabs">
+              <div class="tab-group" role="tablist" aria-label="Framework adapter examples">
+                <button type="button" class="tab-btn active" data-adapter="hono">Hono</button>
+                <button type="button" class="tab-btn" data-adapter="express">Express</button>
+                <button type="button" class="tab-btn" data-adapter="fetch">Fetch / Workers</button>
               </div>
-              <pre><code>{`{
-  "browser": "firefox",
-  "capabilities": {
-    "nativeWebMcp": false,
-    "safeExtensionBridge": true,
-    "postMessageBridge": true
-  },
-  "recommended": [
-    "safe-extension",
-    "external-mcp (@mozilla/firefox-mcp, opencode, agy)",
-    "mozilla-otari"
-  ]
-}`}</code></pre>
+              <span class="code-file" id="adapter-filename">src/server.ts</span>
             </div>
+            <pre><code id="adapter-code">import &#123; Hono &#125; from 'hono'
+import &#123; z &#125; from 'zod'
+import &#123; BindMCP &#125; from 'bindmcp'
+import &#123; createHonoAdapter &#125; from 'bindmcp/hono'
 
-            <div class="ui-response" style="margin-left: 0;" data-ui data-reveal>
-              <div class="ui-bar">
-                <span class="ui-label">bindmcp-extension-v1 • SessionGrant</span>
-                <span class="ui-label">Enforced inside extension worker</span>
-              </div>
-              <pre><code>{`{
-  "sessionId": "sess_9f2a4c",
-  "origin": "https://shop.example.com",
-  "expiresAt": 1795887300000,
-  "maxRequests": 20,
-  "remainingRequests": 19,
-  "cooldownMs": 500,
-  "maxConcurrent": 1
-}`}</code></pre>
-            </div>
+const gateway = new BindMCP(&#123;
+  name: 'kova-atelier',
+  version: '1.0.0',
+  agentId: 'did:web:kova.example',
+&#125;)
+
+gateway.tool(&#123;
+  name: 'search_footwear',
+  description: 'Find leather shoes by occasion and EU size',
+  input: z.object(&#123; size: z.string(), maxPriceUsd: z.number() &#125;),
+  execute: async (&#123; size, maxPriceUsd &#125;) =&gt; (&#123; size, maxPriceUsd &#125;),
+&#125;)
+
+const app = new Hono()
+app.use('*', createHonoAdapter(gateway, &#123; app &#125;))
+export default app</code></pre>
           </div>
         </div>
       </section>
 
-      <a class="cta-band frame" href="/docs/getting-started/">
-        <div class="cta-top" data-reveal>
-          <p class="cta-note">
-            Read the guides for Hono, Express, Fetch, MIT NANDA AgentFacts, Ed25519 verification,
-            and browser adapters.
-          </p>
-          <p class="cta-mid">
-            Zero runtime bloat, Zod 4 validation, and pure Web Standard APIs.
-          </p>
-          <span class="cta-right">
-            <span>Nine guides</span>
-            <svg
-              class="cta-arrow"
-              width="44"
-              height="44"
-              viewBox="0 0 44 44"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path d="M9 35L35 9M35 9H15M35 9V29" stroke="currentColor" stroke-width="3" />
-            </svg>
-          </span>
+      <section class="section">
+        <div class="container">
+          <div class="section-head">
+            <h2>Built on Web Standards, zero runtime bloat</h2>
+            <p>Only Zod 4 is required. Works identically in Cloudflare Workers, Bun, Deno, Node 22, and browsers.</p>
+          </div>
+
+          <div class="feature-grid">
+            <a class="feature-card" href="/docs/nanda-agent-facts/">
+              <h3>MIT NANDA AgentFacts</h3>
+              <p>Automatically serves <code>/.well-known/agent-facts</code> and <code>/.well-known/mcp</code> with Zod-generated JSON Schemas.</p>
+              <span class="feature-link">Read NANDA guide →</span>
+            </a>
+
+            <a class="feature-card" href="/docs/security-crypto/">
+              <h3>Ed25519 Web Crypto</h3>
+              <p>Sign manifests and verify incoming agent requests with native <code>crypto.subtle</code> — no Node crypto dependencies.</p>
+              <span class="feature-link">Read security guide →</span>
+            </a>
+
+            <a class="feature-card" href="/docs/server-adapters/">
+              <h3>Hono, Express &amp; Fetch</h3>
+              <p>Mount as middleware or a standalone handler, with in-memory route proxying and built-in CORS preflight.</p>
+              <span class="feature-link">Read adapters guide →</span>
+            </a>
+
+            <a class="feature-card" href="/docs/browser-adapter/">
+              <h3>Tiered Browser Adapter</h3>
+              <p>Registers tools into Chrome <code>navigator.modelContext</code>, falls back to <code>window.postMessage</code>, and detects browser runtimes.</p>
+              <span class="feature-link">Read browser guide →</span>
+            </a>
+
+            <a class="feature-card" href="/docs/outbound-client/">
+              <h3>Outbound Agent Client</h3>
+              <p>Discover external agentic sites with <code>discoverAgent()</code> and invoke tools with Ed25519-signed <code>callRemoteTool()</code>.</p>
+              <span class="feature-link">Read client guide →</span>
+            </a>
+
+            <a class="feature-card" href="/docs/telemetry/">
+              <h3>Zero-Dep Telemetry</h3>
+              <p>Hook into <code>onDiscovery</code> and <code>onToolCall</code> with duration timing and verified agent key identity.</p>
+              <span class="feature-link">Read telemetry guide →</span>
+            </a>
+          </div>
         </div>
-        <p class="cta-word" data-reveal>Start</p>
-      </a>
+      </section>
+
+      <section class="section" style="border-bottom: none;">
+        <div class="container">
+          <div class="section-head">
+            <h2>What BindMCP serves on the wire</h2>
+            <p>Inspect the exact HTTP responses and runtime payloads generated out of the box.</p>
+          </div>
+
+          <div class="wire-grid">
+            <div class="wire-nav" role="tablist" aria-label="Wire payload examples">
+              <button type="button" class="wire-btn active" data-wire="facts">
+                <strong>GET /.well-known/agent-facts</strong>
+                <span>Signed MIT NANDA AgentFacts document with Ed25519 headers.</span>
+              </button>
+              <button type="button" class="wire-btn" data-wire="rpc">
+                <strong>POST /mcp (tools/call)</strong>
+                <span>Validated JSON-RPC 2.0 tool execution with verified caller identity.</span>
+              </button>
+              <button type="button" class="wire-btn" data-wire="env">
+                <strong>detectAgentEnvironment()</strong>
+                <span>Ranked browser capabilities for WebMCP, extensions, and external MCP.</span>
+              </button>
+            </div>
+
+            <div class="code-card">
+              <div class="code-tabs">
+                <span class="code-file" id="wire-title">GET /.well-known/agent-facts → 200 OK</span>
+              </div>
+              <pre><code id="wire-code">HTTP/1.1 200 OK
+Content-Type: application/json
+Access-Control-Allow-Origin: *
+X-MCP-Signature: 9sKf2mP...
+X-MCP-Public-Key: MCowBQYDK2VwAyEA...
+
+&#123;
+  "id": "did:web:kova.example",
+  "agent_name": "urn:agent:kova-atelier",
+  "version": "1.0.0",
+  "endpoints": &#123;
+    "static": ["https://kova.example/mcp"]
+  &#125;,
+  "skills": [
+    &#123;
+      "id": "search_footwear",
+      "description": "Find leather shoes by occasion and EU size"
+    &#125;
+  ]
+&#125;</code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
-    <footer class="site-footer frame">
-      <div class="footer-top" data-reveal>
-        <p class="footer-summary">
-          BindMCP — Web Standard MCP, WebMCP, and MIT NANDA gateway for TypeScript servers and
-          browsers.
-        </p>
-        <a class="footer-back" href="#top">Back to top</a>
-      </div>
-
-      <div>
-        <a
-          class="footer-headline-link"
-          href="https://github.com/SamuelAyibatarri/bindmcp"
-          target="_blank"
-          rel="noreferrer"
-          data-reveal
-        >
-          github.com/SamuelAyibatarri/<br class="footer-break" />bindmcp
-        </a>
-      </div>
-
-      <div class="footer-meta" data-reveal>
-        <nav class="footer-nav" aria-label="Documentation">
+    <footer class="footer">
+      <div class="container footer-inner">
+        <span>BindMCP · MIT License · Web Standard TypeScript MCP Gateway</span>
+        <div class="footer-links">
           <a href="/docs/getting-started/">Getting Started</a>
           <a href="/docs/architecture/">Architecture</a>
-          <a href="/docs/server-adapters/">Server Adapters</a>
-          <a href="/docs/nanda-agent-facts/">AgentFacts</a>
-          <a href="/docs/security-crypto/">Security</a>
-          <a href="/docs/browser-adapter/">Browser</a>
           <a href="/docs/api-reference/">API Reference</a>
-        </nav>
-        <p class="footer-summary">MIT License · BindMCP 2026</p>
+          <a href="https://github.com/SamuelAyibatarri/bindmcp" target="_blank" rel="noreferrer">GitHub</a>
+        </div>
       </div>
     </footer>
 
-    <script define:vars={{ adapters }}>
-      // 1. Copy install command
-      const heroCopyBtn = document.getElementById('hero-copy-btn')
-      const heroInstallCmd = document.getElementById('hero-install-cmd')
-      if (heroCopyBtn && heroInstallCmd) {
-        heroCopyBtn.addEventListener('click', async () => {
-          await navigator.clipboard.writeText(heroInstallCmd.textContent || 'npm install bindmcp zod')
-          heroCopyBtn.textContent = 'Copied install'
-          setTimeout(() => {
-            heroCopyBtn.textContent = 'Copy install'
-          }, 1500)
-        })
-      }
+    <script
+      type="application/json"
+      id="bindmcp-snippets"
+      set:html={JSON.stringify({ adapterSnippets, wireSnippets })}
+    />
 
-      // 2. Interactive adapter call-and-response switcher
-      const adapterButtons = document.querySelectorAll('[data-adapter]')
+    <script is:inline>
+      const themeBtn = document.getElementById('theme-toggle')
+      const syncThemeLabel = () => {
+        const isDark = document.documentElement.dataset.theme === 'dark'
+        themeBtn.textContent = isDark ? 'Light' : 'Dark'
+      }
+      syncThemeLabel()
+      themeBtn.addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+        document.documentElement.dataset.theme = next
+        localStorage.setItem('starlight-theme', next)
+        syncThemeLabel()
+      })
+
+      const copyBtn = document.getElementById('copy-install')
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText('npm install bindmcp zod')
+          copyBtn.textContent = 'Copied'
+          setTimeout(() => (copyBtn.textContent = 'Copy'), 1400)
+        } catch {}
+      })
+
+      const { adapterSnippets, wireSnippets } = JSON.parse(
+        document.getElementById('bindmcp-snippets').textContent || '{}',
+      )
+
       const adapterCode = document.getElementById('adapter-code')
-      const adapterRouteLabel = document.getElementById('adapter-route-label')
-      const adapterManifest = document.getElementById('adapter-manifest')
-      const copyAdapterBtn = document.getElementById('copy-adapter-btn')
-
-      for (const btn of adapterButtons) {
+      const adapterFilename = document.getElementById('adapter-filename')
+      document.querySelectorAll('[data-adapter]').forEach((btn) => {
         btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-adapter]').forEach((b) => b.classList.remove('active'))
+          btn.classList.add('active')
           const key = btn.getAttribute('data-adapter')
-          const chosen = key && adapters[key]
-          if (!chosen) return
-          for (const b of adapterButtons) {
-            b.setAttribute('aria-pressed', b === btn ? 'true' : 'false')
-          }
-          if (adapterCode) adapterCode.textContent = chosen.code
-          if (adapterRouteLabel) adapterRouteLabel.textContent = chosen.endpoint
-          if (adapterManifest) adapterManifest.textContent = chosen.manifest
+          adapterCode.textContent = adapterSnippets[key].code
+          adapterFilename.textContent = adapterSnippets[key].file
         })
-      }
+      })
 
-      if (copyAdapterBtn && adapterCode) {
-        copyAdapterBtn.addEventListener('click', async () => {
-          await navigator.clipboard.writeText(adapterCode.textContent || '')
-          copyAdapterBtn.textContent = 'Copied'
-          setTimeout(() => {
-            copyAdapterBtn.textContent = 'Copy code'
-          }, 1500)
-        })
-      }
-
-      // 3. Interactive Ed25519 signing toggle
-      const signButtons = document.querySelectorAll('[data-sign]')
-      const signCallCode = document.getElementById('sign-call-code')
-      const signStatus = document.getElementById('sign-status')
-      const signResponse = document.getElementById('sign-response')
-
-      const signPayloads = {
-        signed: {
-          call: `const signingKey = await generateMcpKeyPair()
-const gateway = new BindMCP({
-  name: 'storefront-agent',
-  version: '1.0.0',
-  agentId: 'did:web:shop.example.com',
-  signingKey,
-  onToolCall: (event) => auditLog.push(event),
-})`,
-          status: 'HTTP 200 • Cache-Control: public, max-age=3600',
-          resp: `X-MCP-Signature: hK9vM2wQpL8z...verified-ed25519
-X-MCP-Timestamp: 1795886400000
-X-MCP-Public-Key: MCowBQYDK2VwAyEA9f...
-
-{
-  "$schema": "https://agentfacts.org/schema/v1",
-  "id": "did:web:shop.example.com",
-  "agent_name": "urn:agent:storefront-agent:storefront-agent",
-  "endpoints": { "static": ["https://shop.example.com/mcp"] },
-  "telemetry": { "enabled": true, "sampling_rate": 1 }
-}`,
-        },
-        unsigned: {
-          call: `const gateway = new BindMCP({
-  name: 'storefront-agent',
-  version: '1.0.0',
-  agentId: 'did:web:shop.example.com',
-})`,
-          status: 'HTTP 200 • Unsigned discovery document',
-          resp: `Content-Type: application/json
-Cache-Control: public, max-age=3600
-
-{
-  "$schema": "https://agentfacts.org/schema/v1",
-  "id": "did:web:shop.example.com",
-  "agent_name": "urn:agent:storefront-agent:storefront-agent",
-  "endpoints": { "static": ["https://shop.example.com/mcp"] },
-  "telemetry": { "enabled": false, "sampling_rate": 0 }
-}`,
-        },
-      }
-
-      for (const btn of signButtons) {
+      const wireTitle = document.getElementById('wire-title')
+      const wireCode = document.getElementById('wire-code')
+      document.querySelectorAll('[data-wire]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const mode = btn.getAttribute('data-sign')
-          const data = mode && signPayloads[mode]
-          if (!data) return
-          for (const b of signButtons) {
-            b.setAttribute('aria-pressed', b === btn ? 'true' : 'false')
-          }
-          if (signCallCode) signCallCode.textContent = data.call
-          if (signStatus) signStatus.textContent = data.status
-          if (signResponse) signResponse.textContent = data.resp
+          document.querySelectorAll('[data-wire]').forEach((b) => b.classList.remove('active'))
+          btn.classList.add('active')
+          const key = btn.getAttribute('data-wire')
+          wireTitle.textContent = wireSnippets[key].title
+          wireCode.textContent = wireSnippets[key].code
         })
-      }
-
-      // 4. Staggered reveal on scroll + safe fallback
-      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      const reveals = [...document.querySelectorAll('[data-reveal]')]
-      if (calm || !('IntersectionObserver' in window)) {
-        for (const el of reveals) {
-          el.setAttribute('data-reveal', 'in')
-        }
-      } else {
-        const observer = new IntersectionObserver(
-          (entries) => {
-            let batchIndex = 0
-            for (const entry of entries) {
-              if (!entry.isIntersecting) continue
-              const el = entry.target
-              el.style.transitionDelay = `${Math.min(batchIndex * 65, 260)}ms`
-              el.setAttribute('data-reveal', 'in')
-              observer.unobserve(el)
-              batchIndex += 1
-            }
-          },
-          { threshold: 0.08, rootMargin: '0px 0px -24px 0px' },
-        )
-        for (const el of reveals) {
-          observer.observe(el)
-        }
-      }
+      })
     </script>
   </body>
 </html>
